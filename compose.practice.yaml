@@ -1,0 +1,6 @@
+services:
+  db:
+    ports: !reset []
+  app:
+    ports: !override
+      - "127.0.0.1:3106:3000"

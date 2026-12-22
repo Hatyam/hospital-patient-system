@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Department {
+  beds             Bed[]
+  id               Int               @id @default(autoincrement()) @map("department_id")
+  code             String            @unique @map("department_code") @db.VarChar(30)
+  name             String            @unique @map("department_name") @db.VarChar(150)
+  type             String            @map("department_type") @db.VarChar(40)
+  active           Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  employees        Employee[]
+  encounters       Encounter[]
+  hospitalizations Hospitalization[]
+
+  @@map("departments")
+}
+
+model Patient {
+  id         Int         @id @default(autoincrement()) @map("patient_id")
+  cardNumber String      @unique @map("medical_card_number") @db.VarChar(40)
+  lastName   String      @map("last_name") @db.VarChar(80)
+  firstName  String      @map("first_name") @db.VarChar(80)
+  middleName String?     @map("middle_name") @db.VarChar(80)
+  birthDate  DateTime    @map("birth_date") @db.Date
+  phone      String?     @db.VarChar(30)
+  email      String?     @db.VarChar(150)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  archivedAt DateTime?   @map("archived_at") @db.Timestamptz(3)
+  encounters Encounter[]
+
+  @@index([lastName, firstName, birthDate])
+  @@map("patients")
+}
+
+model Employee {
+  id             Int               @id @default(autoincrement()) @map("employee_id")
+  employeeNumber String            @unique @map("employee_number") @db.VarChar(40)
+  lastName       String            @map("last_name") @db.VarChar(80)
+  firstName      String            @map("first_name") @db.VarChar(80)
+  middleName     String?           @map("middle_name") @db.VarChar(80)
+  login          String            @unique @db.VarChar(60)
+  passwordHash   String            @map("password_hash")
+  departmentId   Int               @map("department_id")
+  active         Boolean           @default(true) @map("is_active")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  department     Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  roles          EmployeeRole[]
+  registered     Encounter[]       @relation("Registrar")
+  responsible    Encounter[]       @relation("Doctor")
+  records        MedicalRecord[]
+  stays          Hospitalization[]
+  audits         AuditEvent[]
+
+  @@map("employees")
+}
+
+model Role {
+  id          Int              @id @default(autoincrement()) @map("role_id")
+  code        String           @unique @map("role_code") @db.VarChar(40)
+  name        String           @unique @map("role_name") @db.VarChar(100)
+  description String?
+  employees   EmployeeRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          Int              @id @default(autoincrement()) @map("permission_id")
+  code        String           @unique @map("permission_code") @db.VarChar(60)
+  name        String           @map("permission_name") @db.VarChar(120)
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model EmployeeRole {
+  employeeId Int      @map("employee_id")
+  roleId     Int      @map("role_id")
+  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([employeeId, roleId])
+  @@map("employee_roles")
+}
+
+model RolePermission {
+  roleId       Int        @map("role_id")
+  permissionId Int        @map("permission_id")
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Encounter {
+  id                  Int              @id @default(autoincrement()) @map("encounter_id")
+  patientId           Int              @map("patient_id")
+  departmentId        Int              @map("department_id")
+  registeredById      Int              @map("registered_by_employee_id")
+  responsibleDoctorId Int?             @map("responsible_doctor_id")
+  date                DateTime         @map("encounter_date") @db.Timestamptz(3)
+  type                String           @map("encounter_type") @db.VarChar(30)
+  status              String           @default("OPEN") @db.VarChar(30)
+  resultSummary       String?          @map("result_summary")
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  patient             Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  department          Department       @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  registeredBy        Employee         @relation("Registrar", fields: [registeredById], references: [id], onDelete: Restrict)
+  responsibleDoctor   Employee?        @relation("Doctor", fields: [responsibleDoctorId], references: [id], onDelete: SetNull)
+  records             MedicalRecord[]
+  hospitalization     Hospitalization?
+
+  @@index([patientId, date])
+  @@map("encounters")
+}
+
+model Bed {
+  id           Int               @id @default(autoincrement())
+  departmentId Int               @map("department_id")
+  ward         String            @db.VarChar(30)
+  room         String            @db.VarChar(30)
+  number       Int
+  department   Department        @relation(fields: [departmentId], references: [id])
+  stays        Hospitalization[]
+
+  @@unique([departmentId, ward, room, number])
+  @@map("beds")
+}
+
+model Hospitalization {
+  bedId         Int?       @map("bed_id")
+  bed           Bed?       @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  id            Int        @id @default(autoincrement()) @map("hospitalization_id")
+  encounterId   Int        @unique @map("encounter_id")
+  departmentId  Int        @map("department_id")
+  doctorId      Int?       @map("attending_doctor_id")
+  admissionDate DateTime   @map("admission_date") @db.Date
+  dischargeDate DateTime?  @map("discharge_date") @db.Date
+  ward          String?    @db.VarChar(30)
+  room          String?    @map("room_number") @db.VarChar(30)
+  status        String     @default("ACTIVE") @db.VarChar(30)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  encounter     Encounter  @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  department    Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  doctor        Employee?  @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+
+  @@index([departmentId, admissionDate])
+  @@map("hospitalizations")
+}
+
+model MedicalRecord {
+  id              Int       @id @default(autoincrement()) @map("medical_record_id")
+  encounterId     Int       @map("encounter_id")
+  authorId        Int       @map("author_employee_id")
+  type            String    @map("record_type") @db.VarChar(30)
+  date            DateTime  @default(now()) @map("record_at") @db.Timestamptz(3)
+  diagnosis       String?
+  recommendations String?
+  content         String
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  encounter       Encounter @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  author          Employee  @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([encounterId, date])
+  @@map("medical_records")
+}
+
+model AuditEvent {
+  id            Int       @id @default(autoincrement()) @map("audit_event_id")
+  actorId       Int?      @map("actor_employee_id")
+  actorLogin    String?   @map("actor_login_snapshot") @db.VarChar(60)
+  action        String    @db.VarChar(30)
+  entityType    String    @map("entity_type") @db.VarChar(50)
+  entityId      String?   @map("entity_id") @db.VarChar(60)
+  eventTime     DateTime  @default(now()) @map("event_time") @db.Timestamptz(3)
+  changedFields Json?     @map("changed_fields")
+  details       Json?
+  actor         Employee? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([eventTime])
+  @@map("audit_events")
+}
